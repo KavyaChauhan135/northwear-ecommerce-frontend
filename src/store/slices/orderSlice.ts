@@ -1,28 +1,42 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
-import type { CreateOrderPayload, Order, OrderStatus, RequestStatus } from '@/types';
+import type { CreateOrderPayload, Order, OrderListResponse, OrderQuery, OrderStatus, Pagination, RequestStatus } from '@/types';
+import { ORDER_STATUSES } from '@/types';
 import { orderService } from '@/services';
 import { toErrorMessage, type ThunkConfig } from '../thunkUtils';
 import { logoutUser, sessionExpired } from './authSlice';
 
+const emptyCounts = () => Object.fromEntries(ORDER_STATUSES.map((s) => [s, 0])) as Record<OrderStatus, number>;
+
 interface OrderState {
-  /** All orders (admin). */
+  /** Admin: current page of all orders. */
   all: Order[];
+  pagination: Pagination | null;
+  statusCounts: Record<OrderStatus, number>;
   /** Orders of the logged-in user. */
   mine: Order[];
   status: RequestStatus;
   placing: boolean;
-  error: string | null;
 }
 
-const initialState: OrderState = { all: [], mine: [], status: 'idle', placing: false, error: null };
+const initialState: OrderState = {
+  all: [],
+  pagination: null,
+  statusCounts: emptyCounts(),
+  mine: [],
+  status: 'idle',
+  placing: false,
+};
 
-export const fetchAllOrders = createAsyncThunk<Order[], void, ThunkConfig>('orders/fetchAll', async (_, { rejectWithValue }) => {
-  try {
-    return (await orderService.getAll()).data;
-  } catch (error) {
-    return rejectWithValue(toErrorMessage(error));
-  }
-});
+export const fetchAllOrders = createAsyncThunk<OrderListResponse, OrderQuery | undefined, ThunkConfig>(
+  'orders/fetchAll',
+  async (query = {}, { rejectWithValue }) => {
+    try {
+      return await orderService.getAll(query);
+    } catch (error) {
+      return rejectWithValue(toErrorMessage(error));
+    }
+  },
+);
 
 export const fetchMyOrders = createAsyncThunk<Order[], void, ThunkConfig>('orders/fetchMine', async (_, { rejectWithValue }) => {
   try {
@@ -62,27 +76,25 @@ const orderSlice = createSlice({
     builder
       .addCase(fetchAllOrders.pending, (state) => {
         state.status = 'loading';
-        state.error = null;
       })
       .addCase(fetchAllOrders.fulfilled, (state, action) => {
         state.status = 'succeeded';
-        state.all = action.payload;
+        state.all = action.payload.data;
+        state.pagination = action.payload.pagination;
+        state.statusCounts = action.payload.statusCounts;
       })
-      .addCase(fetchAllOrders.rejected, (state, action) => {
+      .addCase(fetchAllOrders.rejected, (state) => {
         state.status = 'failed';
-        state.error = action.payload ?? 'Failed to load orders';
       })
       .addCase(fetchMyOrders.pending, (state) => {
         state.status = 'loading';
-        state.error = null;
       })
       .addCase(fetchMyOrders.fulfilled, (state, action) => {
         state.status = 'succeeded';
         state.mine = action.payload;
       })
-      .addCase(fetchMyOrders.rejected, (state, action) => {
+      .addCase(fetchMyOrders.rejected, (state) => {
         state.status = 'failed';
-        state.error = action.payload ?? 'Failed to load orders';
       })
       .addCase(placeOrder.pending, (state) => {
         state.placing = true;
@@ -90,15 +102,17 @@ const orderSlice = createSlice({
       .addCase(placeOrder.fulfilled, (state, action) => {
         state.placing = false;
         state.mine.unshift(action.payload);
-        state.all.unshift(action.payload);
       })
       .addCase(placeOrder.rejected, (state) => {
         state.placing = false;
       })
       .addCase(updateOrderStatus.fulfilled, (state, action) => {
-        const replace = (o: Order) => (o._id === action.payload._id ? action.payload : o);
-        state.all = state.all.map(replace);
-        state.mine = state.mine.map(replace);
+        const previous = state.all.find((o) => o._id === action.payload._id);
+        if (previous && previous.status !== action.payload.status) {
+          state.statusCounts[previous.status] -= 1;
+          state.statusCounts[action.payload.status] += 1;
+        }
+        state.all = state.all.map((o) => (o._id === action.payload._id ? action.payload : o));
       })
       .addCase(logoutUser.fulfilled, () => initialState)
       .addCase(sessionExpired, () => initialState);

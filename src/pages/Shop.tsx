@@ -1,58 +1,78 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FiFilter, FiSearch, FiX } from 'react-icons/fi';
-import type { SortOption } from '@/types';
-import { useCatalog } from '@/hooks/useCatalog';
+import type { ProductQuery } from '@/types';
+import { useCategories } from '@/hooks/useCategories';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
-import { filterProducts, SORT_OPTIONS } from '@/utils/productFilters';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { selectProductList } from '@/store/selectors';
+import { fetchProducts } from '@/store/slices/productSlice';
+import { isSortOption, SORT_OPTIONS } from '@/utils/productFilters';
 import { formatPrice } from '@/utils/format';
 import ProductGrid from '@/components/product/ProductGrid';
 import FilterPanel, { type PriceRange } from '@/components/shop/FilterPanel';
 import EmptyState from '@/components/common/EmptyState';
 import Button from '@/components/common/Button';
 import Modal from '@/components/common/Modal';
+import Pagination from '@/components/common/Pagination';
+
+const PAGE_SIZE = 12;
 
 const toNumber = (value: string | null) => (value && !Number.isNaN(Number(value)) ? Number(value) : undefined);
 
 const Shop = () => {
-  const { products, categories, loading, error, reload } = useCatalog();
+  const dispatch = useAppDispatch();
+  const { categories } = useCategories();
+  const { items, pagination, categoryCounts: counts, status, error } = useAppSelector(selectProductList);
   const [params, setParams] = useSearchParams();
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   // All filter state lives in the URL so it is shareable and survives refreshes.
   const categorySlug = params.get('category') ?? '';
   const search = params.get('q') ?? '';
-  const sort = (params.get('sort') as SortOption | null) ?? 'newest';
+  const sortParam = params.get('sort');
+  const sort = isSortOption(sortParam) ? sortParam : 'newest';
   const price: PriceRange = { min: toNumber(params.get('min')), max: toNumber(params.get('max')) };
+  const page = toNumber(params.get('page')) ?? 1;
 
   const activeCategory = categories.find((c) => c.slug === categorySlug);
   useDocumentTitle(activeCategory?.name ?? 'Shop');
 
+  // Filtering, sorting and pagination happen on the server.
+  const query = useMemo<ProductQuery>(
+    () => ({
+      category: categorySlug || undefined,
+      search: search || undefined,
+      sort,
+      minPrice: price.min,
+      maxPrice: price.max,
+      page,
+      limit: PAGE_SIZE,
+    }),
+    [categorySlug, search, sort, price.min, price.max, page],
+  );
+  const reload = useCallback(() => dispatch(fetchProducts(query)), [dispatch, query]);
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  const loading = status === 'idle' || status === 'loading';
+  const total = pagination?.total ?? 0;
+
+  /** Updates URL params. Any filter change resets the page to 1. */
   const updateParams = (changes: Record<string, string | number | undefined>) => {
     const next = new URLSearchParams(params);
+    if (!('page' in changes)) next.delete('page');
     Object.entries(changes).forEach(([key, value]) =>
-      value === undefined || value === '' ? next.delete(key) : next.set(key, String(value)),
+      value === undefined || value === '' || (key === 'page' && value === 1) ? next.delete(key) : next.set(key, String(value)),
     );
     setParams(next, { replace: true });
   };
 
-  const filtered = useMemo(
-    () =>
-      filterProducts(products, {
-        category: activeCategory?._id,
-        search,
-        sort,
-        minPrice: price.min,
-        maxPrice: price.max,
-      }),
-    [products, activeCategory?._id, search, sort, price.min, price.max],
-  );
-
-  // Category counts respect the search and price filters but not the category itself.
-  const counts = useMemo(() => {
-    const base = filterProducts(products, { search, minPrice: price.min, maxPrice: price.max });
-    return base.reduce<Record<string, number>>((acc, p) => ({ ...acc, [p.category]: (acc[p.category] ?? 0) + 1 }), {});
-  }, [products, search, price.min, price.max]);
+  const goToPage = (nextPage: number) => {
+    updateParams({ page: nextPage });
+    window.scrollTo({ top: 0 });
+  };
 
   const clearAll = () => setParams({}, { replace: true });
 
@@ -104,7 +124,7 @@ const Shop = () => {
               <Button variant="secondary" size="sm" icon={<FiFilter size={14} />} className="lg:hidden" onClick={() => setFiltersOpen(true)}>
                 Filters
               </Button>
-              <p className="text-sm text-gray-500">{loading ? 'Loading…' : `${filtered.length} products`}</p>
+              <p className="text-sm text-gray-500">{loading ? 'Loading…' : `${total} products`}</p>
               {chips.map((chip) => (
                 <button
                   key={chip.label}
@@ -131,7 +151,7 @@ const Shop = () => {
 
           {error ? (
             <EmptyState title="Could not load products" message={error} action={<Button onClick={reload}>Try again</Button>} />
-          ) : !loading && filtered.length === 0 ? (
+          ) : !loading && items.length === 0 ? (
             <EmptyState
               icon={<FiSearch />}
               title="No products found"
@@ -139,7 +159,10 @@ const Shop = () => {
               action={<Button variant="secondary" onClick={clearAll}>Clear filters</Button>}
             />
           ) : (
-            <ProductGrid products={filtered} loading={loading} columns={3} skeletonCount={9} />
+            <>
+              <ProductGrid products={items} loading={loading} columns={3} skeletonCount={9} />
+              <Pagination pagination={pagination} onPageChange={goToPage} disabled={loading} />
+            </>
           )}
         </div>
       </div>

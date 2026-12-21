@@ -1,4 +1,5 @@
 import type { MongoDocument } from './common';
+import type { PageQuery } from './api';
 
 export type UserRole = 'user' | 'admin';
 
@@ -26,4 +27,14 @@ export interface RegisterPayload {
 export interface AuthResponse {
   user: User;
   token: string;
+}
+
+export interface UserQuery extends PageQuery {
+  search?: string;
+  role?: UserRole;
+}
+
+export interface UserUpdate {
+  role?: UserRole;
+  isActive?: boolean;
 }

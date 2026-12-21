@@ -22,3 +22,11 @@ export interface WishlistItem {
   category: string;
   addedAt: string;
 }
+
+/** Body for POST /cart/items and the entries of POST /cart/merge. */
+export interface CartItemPayload {
+  productId: string;
+  size: Size;
+  color: ProductColor;
+  quantity: number;
+}

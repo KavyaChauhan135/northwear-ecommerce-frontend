@@ -6,7 +6,7 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { selectCategoryMap, selectWishlistItems } from '@/store/selectors';
 import { clearWishlist, removeFromWishlist } from '@/store/slices/wishlistSlice';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
-import { useCatalog } from '@/hooks/useCatalog';
+import { useCategories } from '@/hooks/useCategories';
 import EmptyState from '@/components/common/EmptyState';
 import Button from '@/components/common/Button';
 import ProductImage from '@/components/common/ProductImage';
@@ -14,7 +14,7 @@ import Price from '@/components/common/Price';
 
 const Wishlist = () => {
   useDocumentTitle('Wishlist');
-  useCatalog(); // makes sure categories are loaded for the labels
+  useCategories(); // makes sure categories are loaded for the labels
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const items = useAppSelector(selectWishlistItems);
@@ -41,9 +41,13 @@ const Wishlist = () => {
           <p className="mt-1 text-sm text-gray-500">{items.length} saved items</p>
         </div>
         <button
-          onClick={() => {
-            dispatch(clearWishlist());
-            toast.info('Wishlist cleared');
+          onClick={async () => {
+            try {
+              await dispatch(clearWishlist()).unwrap();
+              toast.info('Wishlist cleared');
+            } catch (message) {
+              toast.error(String(message));
+            }
           }}
           className="text-sm text-gray-500 hover:text-red-600"
         >
@@ -58,9 +62,13 @@ const Wishlist = () => {
               <ProductImage src={item.image} alt={item.name} className="aspect-[4/5] w-full" />
             </Link>
             <button
-              onClick={() => {
-                dispatch(removeFromWishlist(item.productId));
-                toast.info(`${item.name} removed from wishlist`);
+              onClick={async () => {
+                try {
+                  await dispatch(removeFromWishlist(item.productId)).unwrap();
+                  toast.info(`${item.name} removed from wishlist`);
+                } catch (message) {
+                  toast.error(String(message));
+                }
               }}
               aria-label={`Remove ${item.name} from wishlist`}
               className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white text-gray-700 shadow-sm hover:text-red-600"

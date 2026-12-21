@@ -3,14 +3,24 @@ import type { AuthResponse, LoginCredentials, RegisterPayload, RequestStatus, Us
 import { authService } from '@/services';
 import { toErrorMessage, type ThunkConfig } from '../thunkUtils';
 
-export interface AuthState {
+/**
+ * `idle` → the app has not asked the server about the session yet,
+ * `checking` → POST /auth/refresh is in flight, `ready` → we know whether the user is logged in.
+ */
+type SessionStatus = 'idle' | 'checking' | 'ready';
+
+interface AuthState {
   user: User | null;
+  /** Short-lived access token. Kept in memory only — never written to localStorage. */
   token: string | null;
   status: RequestStatus;
-  error: string | null;
+  sessionStatus: SessionStatus;
 }
 
-export const initialAuthState: AuthState = { user: null, token: null, status: 'idle', error: null };
+const initialAuthState: AuthState = { user: null, token: null, status: 'idle', sessionStatus: 'idle' };
+
+/** Logged out, with the session check already done. */
+const loggedOutState: AuthState = { ...initialAuthState, sessionStatus: 'ready' };
 
 export const loginUser = createAsyncThunk<AuthResponse, LoginCredentials, ThunkConfig>(
   'auth/login',
@@ -34,14 +44,22 @@ export const registerUser = createAsyncThunk<AuthResponse, RegisterPayload, Thun
   },
 );
 
-/** Re-validates a persisted token on app start (GET /auth/me). */
-export const refreshSession = createAsyncThunk<User, void, ThunkConfig>('auth/refreshSession', async (_, { rejectWithValue }) => {
-  try {
-    return (await authService.me()).data;
-  } catch (error) {
-    return rejectWithValue(toErrorMessage(error));
-  }
-});
+/**
+ * Restores the session on app start: the browser sends the httpOnly refresh-token cookie to
+ * POST /auth/refresh, which returns the user and a fresh access token. No cookie (or an expired
+ * or revoked one) means the visitor is a guest. Runs once, even under React StrictMode.
+ */
+export const restoreSession = createAsyncThunk<AuthResponse, void, ThunkConfig>(
+  'auth/restoreSession',
+  async (_, { rejectWithValue }) => {
+    try {
+      return (await authService.refresh()).data;
+    } catch (error) {
+      return rejectWithValue(toErrorMessage(error));
+    }
+  },
+  { condition: (_, { getState }) => getState().auth.sessionStatus === 'idle' },
+);
 
 export const logoutUser = createAsyncThunk('auth/logoutUser', async () => {
   try {
@@ -55,28 +73,25 @@ const authSlice = createSlice({
   name: 'auth',
   initialState: initialAuthState,
   reducers: {
-    /** Synchronous logout, used by the 401 interceptor. */
-    sessionExpired: () => initialAuthState,
-    setUser: (state, action: PayloadAction<User>) => {
-      state.user = action.payload;
-    },
-    clearAuthError: (state) => {
-      state.error = null;
+    /** The refresh token expired or was revoked (dispatched by the Axios interceptor). */
+    sessionExpired: () => loggedOutState,
+    /** A new access token was issued by POST /auth/refresh. */
+    tokenRefreshed: (state, action: PayloadAction<AuthResponse>) => {
+      state.token = action.payload.token;
+      state.user = action.payload.user;
     },
   },
   extraReducers: (builder) => {
     const pending = (state: AuthState) => {
       state.status = 'loading';
-      state.error = null;
     };
     const fulfilled = (state: AuthState, action: PayloadAction<AuthResponse>) => {
       state.status = 'succeeded';
       state.user = action.payload.user;
       state.token = action.payload.token;
     };
-    const rejected = (state: AuthState, action: { payload?: string }) => {
+    const rejected = (state: AuthState) => {
       state.status = 'failed';
-      state.error = action.payload ?? 'Authentication failed';
     };
     builder
       .addCase(loginUser.pending, pending)
@@ -85,13 +100,18 @@ const authSlice = createSlice({
       .addCase(registerUser.pending, pending)
       .addCase(registerUser.fulfilled, fulfilled)
       .addCase(registerUser.rejected, rejected)
-      .addCase(refreshSession.fulfilled, (state, action) => {
-        state.user = action.payload;
+      .addCase(restoreSession.pending, (state) => {
+        state.sessionStatus = 'checking';
       })
-      .addCase(refreshSession.rejected, () => initialAuthState)
-      .addCase(logoutUser.fulfilled, () => initialAuthState);
+      .addCase(restoreSession.fulfilled, (state, action) => {
+        state.user = action.payload.user;
+        state.token = action.payload.token;
+        state.sessionStatus = 'ready';
+      })
+      .addCase(restoreSession.rejected, () => loggedOutState)
+      .addCase(logoutUser.fulfilled, () => loggedOutState);
   },
 });
 
-export const { sessionExpired, setUser, clearAuthError } = authSlice.actions;
+export const { sessionExpired, tokenRefreshed } = authSlice.actions;
 export default authSlice.reducer;

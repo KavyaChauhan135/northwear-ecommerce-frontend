@@ -1,34 +1,35 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { FiBox, FiDollarSign, FiShoppingCart, FiUsers } from 'react-icons/fi';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { fetchAllOrders } from '@/store/slices/orderSlice';
-import { fetchUsers } from '@/store/slices/userSlice';
-import { useCatalog } from '@/hooks/useCatalog';
+import { fetchAdminStats } from '@/store/slices/adminSlice';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { formatDate, formatPrice } from '@/utils/format';
 import { AdminPageHeader, Panel, StatCard, Table, TableEmpty } from '@/components/admin/AdminUI';
 import StatusBadge from '@/components/common/StatusBadge';
 import ProductImage from '@/components/common/ProductImage';
+import EmptyState from '@/components/common/EmptyState';
+import Button from '@/components/common/Button';
+import { PageLoader } from '@/components/common/Spinner';
 
 const AdminOverview = () => {
   useDocumentTitle('Admin dashboard');
   const dispatch = useAppDispatch();
-  const { products, categories } = useCatalog();
-  const orders = useAppSelector((s) => s.orders.all);
-  const users = useAppSelector((s) => s.users.items);
+  const { stats, error } = useAppSelector((s) => s.admin);
 
   useEffect(() => {
-    dispatch(fetchAllOrders());
-    dispatch(fetchUsers());
+    dispatch(fetchAdminStats());
   }, [dispatch]);
 
-  const revenue = useMemo(
-    () => orders.filter((o) => o.status !== 'cancelled').reduce((sum, o) => sum + o.totalPrice, 0),
-    [orders],
-  );
-  const pending = orders.filter((o) => o.status === 'pending').length;
-  const lowStock = useMemo(() => [...products].filter((p) => p.stock < 15).sort((a, b) => a.stock - b.stock).slice(0, 5), [products]);
+  if (!stats) {
+    return error ? (
+      <EmptyState title="Could not load the dashboard" message={error} action={<Button onClick={() => dispatch(fetchAdminStats())}>Try again</Button>} />
+    ) : (
+      <PageLoader />
+    );
+  }
+
+  const { revenue, totalOrders, pendingOrders, totalProducts, totalCategories, customers, totalUsers, recentOrders, lowStock } = stats;
 
   return (
     <>
@@ -36,9 +37,9 @@ const AdminOverview = () => {
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Revenue" value={formatPrice(revenue)} icon={FiDollarSign} hint="Excluding cancelled orders" />
-        <StatCard label="Orders" value={orders.length} icon={FiShoppingCart} hint={`${pending} pending`} />
-        <StatCard label="Products" value={products.length} icon={FiBox} hint={`${categories.length} categories`} />
-        <StatCard label="Customers" value={users.filter((u) => u.role === 'user').length} icon={FiUsers} hint={`${users.length} total accounts`} />
+        <StatCard label="Orders" value={totalOrders} icon={FiShoppingCart} hint={`${pendingOrders} pending`} />
+        <StatCard label="Products" value={totalProducts} icon={FiBox} hint={`${totalCategories} categories`} />
+        <StatCard label="Customers" value={customers} icon={FiUsers} hint={`${totalUsers} total accounts`} />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[2fr_1fr]">
@@ -51,16 +52,18 @@ const AdminOverview = () => {
           }
         >
           <Table head={['Order', 'Customer', 'Date', 'Total', 'Status']}>
-            {orders.length === 0 ? (
+            {recentOrders.length === 0 ? (
               <TableEmpty colSpan={5} message="No orders yet." />
             ) : (
-              orders.slice(0, 5).map((o) => (
+              recentOrders.map((o) => (
                 <tr key={o._id}>
                   <td className="px-5 py-3 font-mono text-xs text-gray-900">#{o._id.slice(-8).toUpperCase()}</td>
                   <td className="px-5 py-3 text-gray-700">{o.user.name}</td>
                   <td className="px-5 py-3 text-gray-500">{formatDate(o.createdAt)}</td>
                   <td className="px-5 py-3 font-medium text-gray-900">{formatPrice(o.totalPrice)}</td>
-                  <td className="px-5 py-3"><StatusBadge status={o.status} /></td>
+                  <td className="px-5 py-3">
+                    <StatusBadge status={o.status} />
+                  </td>
                 </tr>
               ))
             )}

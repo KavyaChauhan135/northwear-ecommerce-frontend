@@ -6,6 +6,7 @@ import { COLOR_PRESETS } from '@/constants';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { selectCategories } from '@/store/selectors';
 import { createProduct, updateProduct } from '@/store/slices/productSlice';
+import { fetchCategories } from '@/store/slices/categorySlice';
 import type { FieldErrors } from '@/utils/validators';
 import { hasErrors } from '@/utils/validators';
 import Modal from '../common/Modal';
@@ -93,7 +94,7 @@ const ProductFormModal = ({ open, product, onClose }: ProductFormModalProps) => 
       name: values.name.trim(),
       description: values.description.trim(),
       price: Number(values.price),
-      originalPrice: values.originalPrice ? Number(values.originalPrice) : undefined,
+      originalPrice: values.originalPrice ? Number(values.originalPrice) : null,
       category: values.category,
       stock: Number(values.stock),
       images: values.images.split('\n').map((s) => s.trim()).filter(Boolean),
@@ -111,6 +112,7 @@ const ProductFormModal = ({ open, product, onClose }: ProductFormModalProps) => 
         await dispatch(createProduct(payload)).unwrap();
         toast.success('Product created');
       }
+      dispatch(fetchCategories()); // refresh product counts
       onClose();
     } catch (message) {
       toast.error(String(message));

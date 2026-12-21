@@ -4,13 +4,14 @@ import type { Category } from '@/types';
 import type { RootState } from './index';
 
 // ---------- auth ----------
-export const selectAuth = (state: RootState) => state.auth;
 export const selectCurrentUser = (state: RootState) => state.auth.user;
 export const selectIsAuthenticated = (state: RootState) => Boolean(state.auth.token && state.auth.user);
+/** True once the startup session check has finished (logged in or not). */
+export const selectSessionReady = (state: RootState) => state.auth.sessionStatus === 'ready';
 export const selectIsAdmin = (state: RootState) => state.auth.user?.role === 'admin';
 
 // ---------- products & categories ----------
-export const selectProducts = (state: RootState) => state.products.items;
+export const selectProductList = (state: RootState) => state.products.list;
 export const selectCategories = (state: RootState) => state.categories.items;
 
 export const selectCategoryMap = createSelector([selectCategories], (categories) =>
@@ -19,20 +20,6 @@ export const selectCategoryMap = createSelector([selectCategories], (categories)
     return map;
   }, {}),
 );
-
-export const selectFeaturedProducts = createSelector([selectProducts], (products) =>
-  products.filter((p) => p.isFeatured).slice(0, 4),
-);
-
-export const selectLatestProducts = createSelector([selectProducts], (products) =>
-  [...products].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 8),
-);
-
-export const selectPriceBounds = createSelector([selectProducts], (products) => {
-  if (products.length === 0) return { min: 0, max: 0 };
-  const prices = products.map((p) => p.price);
-  return { min: Math.min(...prices), max: Math.max(...prices) };
-});
 
 // ---------- cart ----------
 export const selectCartItems = (state: RootState) => state.cart.items;

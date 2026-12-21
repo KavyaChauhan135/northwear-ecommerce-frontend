@@ -21,7 +21,7 @@ export const normalizeError = (error: unknown): ApiError => {
   return { message: 'Something went wrong.' };
 };
 
-export const isApiError = (value: unknown): value is ApiError =>
+const isApiError = (value: unknown): value is ApiError =>
   typeof value === 'object' && value !== null && 'message' in value && typeof (value as ApiError).message === 'string';
 
 const defaultMessage = (status: number): string => {

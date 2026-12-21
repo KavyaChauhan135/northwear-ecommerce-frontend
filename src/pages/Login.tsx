@@ -13,12 +13,6 @@ import PasswordToggle from '@/components/common/PasswordToggle';
 
 type LoginValues = { email: string; password: string };
 
-/** Mock-mode demo accounts (see src/data/users.ts). */
-const DEMO_ACCOUNTS = [
-  { label: 'Admin', email: 'admin@northwear.com', password: 'admin123' },
-  { label: 'Customer', email: 'rahul@example.com', password: 'user123' },
-];
-
 const Login = () => {
   useDocumentTitle('Login');
   const dispatch = useAppDispatch();
@@ -86,28 +80,6 @@ const Login = () => {
           Log in
         </Button>
       </form>
-
-      <div className="mt-8 rounded-md border border-gray-200 bg-gray-50 p-4">
-        <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Demo accounts</p>
-        <div className="mt-3 space-y-2">
-          {DEMO_ACCOUNTS.map((acc) => (
-            <button
-              key={acc.email}
-              type="button"
-              onClick={() => {
-                setValues({ email: acc.email, password: acc.password });
-                setErrors({});
-              }}
-              className="flex w-full flex-wrap items-center justify-between gap-1 rounded-md bg-white px-3 py-2 text-left text-sm ring-1 ring-gray-200 hover:ring-gray-400"
-            >
-              <span className="font-medium text-gray-900">{acc.label}</span>
-              <span className="text-gray-500">
-                {acc.email} / {acc.password}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
     </AuthCard>
   );
 };

@@ -7,7 +7,6 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { selectCartCount, selectCartItems, selectCartTotals, selectCurrentUser } from '@/store/selectors';
 import { placeOrder } from '@/store/slices/orderSlice';
 import { clearCart } from '@/store/slices/cartSlice';
-import { fetchProducts } from '@/store/slices/productSlice';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { formatPrice, fullName } from '@/utils/format';
 import { hasErrors, type FieldErrors } from '@/utils/validators';
@@ -75,8 +74,7 @@ const Checkout = () => {
       ).unwrap();
       orderPlaced.current = true; // skip the empty-cart redirect above
       navigate(ROUTES.account, { replace: true });
-      dispatch(clearCart());
-      dispatch(fetchProducts()); // refresh stock levels
+      dispatch(clearCart()); // the server already emptied the account cart
       toast.success(`Order placed! Total ${formatPrice(order.totalPrice)}`);
     } catch (message) {
       toast.error(String(message));

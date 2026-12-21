@@ -1,27 +1,39 @@
-/** Single source of truth for REST paths of the future Express API. */
+/** Single source of truth for the REST paths of the Express API. */
 export const ENDPOINTS = {
   auth: {
     login: '/auth/login',
     register: '/auth/register',
-    me: '/auth/me',
+    refresh: '/auth/refresh',
     logout: '/auth/logout',
   },
   products: {
     root: '/products',
-    byId: (id: string) => `/products/${id}`,
+    byId: (idOrSlug: string) => `/products/${idOrSlug}`,
   },
   categories: {
     root: '/categories',
-    byId: (id: string) => `/categories/${id}`,
+    byId: (idOrSlug: string) => `/categories/${idOrSlug}`,
   },
   users: {
     root: '/users',
     byId: (id: string) => `/users/${id}`,
   },
+  cart: {
+    root: '/cart',
+    items: '/cart/items',
+    item: (itemId: string) => `/cart/items/${itemId}`,
+    merge: '/cart/merge',
+  },
+  wishlist: {
+    root: '/wishlist',
+    item: (productId: string) => `/wishlist/${productId}`,
+  },
   orders: {
     root: '/orders',
     mine: '/orders/mine',
-    byId: (id: string) => `/orders/${id}`,
     status: (id: string) => `/orders/${id}/status`,
+  },
+  admin: {
+    stats: '/admin/stats',
   },
 } as const;

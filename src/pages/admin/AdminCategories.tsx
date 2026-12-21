@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'react-toastify';
 import { FiEdit2, FiPlus, FiTrash2 } from 'react-icons/fi';
 import type { Category } from '@/types';
 import { useAppDispatch } from '@/store/hooks';
 import { deleteCategory } from '@/store/slices/categorySlice';
-import { useCatalog } from '@/hooks/useCatalog';
+import { useCategories } from '@/hooks/useCategories';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { formatDate } from '@/utils/format';
 import { AdminPageHeader, IconButton, Panel, Table, TableEmpty } from '@/components/admin/AdminUI';
@@ -16,16 +16,11 @@ import ProductImage from '@/components/common/ProductImage';
 const AdminCategories = () => {
   useDocumentTitle('Manage categories');
   const dispatch = useAppDispatch();
-  const { products, categories } = useCatalog();
+  const { categories } = useCategories();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Category | null>(null);
   const [deleting, setDeleting] = useState<Category | null>(null);
   const [deletePending, setDeletePending] = useState(false);
-
-  const counts = useMemo(
-    () => products.reduce<Record<string, number>>((acc, p) => ({ ...acc, [p.category]: (acc[p.category] ?? 0) + 1 }), {}),
-    [products],
-  );
 
   const openForm = (category: Category | null) => {
     setEditing(category);
@@ -74,7 +69,7 @@ const AdminCategories = () => {
                   </div>
                 </td>
                 <td className="px-5 py-3 font-mono text-xs text-gray-500">{c.slug}</td>
-                <td className="px-5 py-3 text-gray-700">{counts[c._id] ?? 0}</td>
+                <td className="px-5 py-3 text-gray-700">{c.productCount ?? 0}</td>
                 <td className="px-5 py-3 text-gray-500">{formatDate(c.updatedAt)}</td>
                 <td className="px-5 py-3">
                   <div className="flex justify-end gap-1">
@@ -97,8 +92,8 @@ const AdminCategories = () => {
         open={Boolean(deleting)}
         title="Delete category"
         message={
-          deleting && counts[deleting._id]
-            ? `"${deleting.name}" still has ${counts[deleting._id]} product(s). Move or delete them first.`
+          deleting?.productCount
+            ? `"${deleting.name}" still has ${deleting.productCount} product(s). Move or delete them first.`
             : `Are you sure you want to delete "${deleting?.name}"?`
         }
         loading={deletePending}

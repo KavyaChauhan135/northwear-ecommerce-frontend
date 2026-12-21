@@ -1,34 +1,35 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { FiTrash2 } from 'react-icons/fi';
 import type { User, UserRole } from '@/types';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { selectCurrentUser } from '@/store/selectors';
 import { deleteUser, fetchUsers, updateUser } from '@/store/slices/userSlice';
+import { useDebounce } from '@/hooks/useDebounce';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { formatDate, fullName } from '@/utils/format';
 import { AdminPageHeader, IconButton, Panel, SearchInput, Table, TableEmpty } from '@/components/admin/AdminUI';
 import Avatar from '@/components/common/Avatar';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import Pagination from '@/components/common/Pagination';
 import { PageLoader } from '@/components/common/Spinner';
 
 const AdminUsers = () => {
   useDocumentTitle('Manage users');
   const dispatch = useAppDispatch();
   const me = useAppSelector(selectCurrentUser);
-  const { items: users, status } = useAppSelector((s) => s.users);
+  const { items: users, pagination, status } = useAppSelector((s) => s.users);
   const [search, setSearch] = useState('');
   const [deleting, setDeleting] = useState<User | null>(null);
   const [deletePending, setDeletePending] = useState(false);
+  const debouncedSearch = useDebounce(search.trim());
+  // The page belongs to the current search: a new search starts on page 1.
+  const [pageState, setPageState] = useState({ search: '', page: 1 });
+  const page = pageState.search === debouncedSearch ? pageState.page : 1;
 
   useEffect(() => {
-    dispatch(fetchUsers());
-  }, [dispatch]);
-
-  const visible = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return q ? users.filter((u) => `${fullName(u)} ${u.email}`.toLowerCase().includes(q)) : users;
-  }, [users, search]);
+    dispatch(fetchUsers({ search: debouncedSearch || undefined, page, limit: 20 }));
+  }, [dispatch, debouncedSearch, page]);
 
   const change = async (user: User, changes: { role?: UserRole; isActive?: boolean }, message: string) => {
     try {
@@ -55,7 +56,10 @@ const AdminUsers = () => {
 
   return (
     <>
-      <AdminPageHeader title="Users" subtitle={`${users.length} registered accounts`} />
+      <AdminPageHeader
+        title="Users"
+        subtitle={`${pagination?.total ?? users.length} ${debouncedSearch ? 'matching accounts' : 'registered accounts'}`}
+      />
       <div className="mb-4">
         <SearchInput value={search} onChange={setSearch} placeholder="Search by name or email…" />
       </div>
@@ -65,10 +69,10 @@ const AdminUsers = () => {
       ) : (
         <Panel>
           <Table head={['User', 'Role', 'Status', 'Joined', '']}>
-            {visible.length === 0 ? (
+            {users.length === 0 ? (
               <TableEmpty colSpan={5} message="No users found." />
             ) : (
-              visible.map((u) => {
+              users.map((u) => {
                 const isMe = u._id === me?._id;
                 return (
                   <tr key={u._id} className="hover:bg-gray-50">
@@ -122,6 +126,11 @@ const AdminUsers = () => {
           </Table>
         </Panel>
       )}
+      <Pagination
+        pagination={pagination}
+        onPageChange={(next) => setPageState({ search: debouncedSearch, page: next })}
+        disabled={status === 'loading'}
+      />
 
       <ConfirmDialog
         open={Boolean(deleting)}

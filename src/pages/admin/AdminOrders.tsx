@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { FiEye } from 'react-icons/fi';
 import type { Order, OrderStatus } from '@/types';
@@ -11,20 +11,24 @@ import { AdminPageHeader, IconButton, Panel, Table, TableEmpty } from '@/compone
 import Modal from '@/components/common/Modal';
 import StatusBadge from '@/components/common/StatusBadge';
 import ProductImage from '@/components/common/ProductImage';
+import Pagination from '@/components/common/Pagination';
 import { PageLoader } from '@/components/common/Spinner';
 
 const AdminOrders = () => {
   useDocumentTitle('Manage orders');
   const dispatch = useAppDispatch();
-  const { all: orders, status } = useAppSelector((s) => s.orders);
+  const { all: orders, pagination, statusCounts, status } = useAppSelector((s) => s.orders);
   const [filter, setFilter] = useState<OrderStatus | ''>('');
+  // The page belongs to the current status filter: switching filters starts on page 1.
+  const [pageState, setPageState] = useState({ filter: '' as OrderStatus | '', page: 1 });
+  const page = pageState.filter === filter ? pageState.page : 1;
   const [viewing, setViewing] = useState<Order | null>(null);
 
   useEffect(() => {
-    dispatch(fetchAllOrders());
-  }, [dispatch]);
+    dispatch(fetchAllOrders({ status: filter || undefined, page, limit: 20 }));
+  }, [dispatch, filter, page]);
 
-  const visible = useMemo(() => (filter ? orders.filter((o) => o.status === filter) : orders), [orders, filter]);
+  const totalOrders = Object.values(statusCounts).reduce((sum, n) => sum + n, 0);
 
   const changeStatus = async (order: Order, next: OrderStatus) => {
     try {
@@ -43,7 +47,7 @@ const AdminOrders = () => {
         filter === value ? 'bg-gray-900 text-white' : 'bg-white text-gray-600 ring-1 ring-gray-200 hover:ring-gray-400'
       }`}
     >
-      {label} ({value ? orders.filter((o) => o.status === value).length : orders.length})
+      {label} ({value ? statusCounts[value] : totalOrders})
     </button>
   );
 
@@ -60,10 +64,10 @@ const AdminOrders = () => {
       ) : (
         <Panel>
           <Table head={['Order', 'Customer', 'Date', 'Items', 'Total', 'Status', '']}>
-            {visible.length === 0 ? (
+            {orders.length === 0 ? (
               <TableEmpty colSpan={7} message="No orders found." />
             ) : (
-              visible.map((o) => (
+              orders.map((o) => (
                 <tr key={o._id} className="hover:bg-gray-50">
                   <td className="px-5 py-3 font-mono text-xs text-gray-900">#{o._id.slice(-8).toUpperCase()}</td>
                   <td className="px-5 py-3">
@@ -98,6 +102,11 @@ const AdminOrders = () => {
           </Table>
         </Panel>
       )}
+      <Pagination
+        pagination={pagination}
+        onPageChange={(next) => setPageState({ filter, page: next })}
+        disabled={status === 'loading'}
+      />
 
       <Modal open={Boolean(viewing)} onClose={() => setViewing(null)} title={`Order #${viewing?._id.slice(-8).toUpperCase() ?? ''}`} size="lg">
         {viewing && (

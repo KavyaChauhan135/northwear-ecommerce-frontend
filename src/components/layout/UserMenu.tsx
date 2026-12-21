@@ -4,7 +4,7 @@ import { toast } from 'react-toastify';
 import { FiGrid, FiLogOut, FiUser } from 'react-icons/fi';
 import { ROUTES } from '@/constants';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { selectCurrentUser } from '@/store/selectors';
+import { selectCurrentUser, selectSessionReady } from '@/store/selectors';
 import { logoutUser } from '@/store/slices/authSlice';
 import { useClickOutside } from '@/hooks/useClickOutside';
 import { fullName } from '@/utils/format';
@@ -12,6 +12,7 @@ import Avatar from '../common/Avatar';
 
 const UserMenu = () => {
   const user = useAppSelector(selectCurrentUser);
+  const sessionReady = useAppSelector(selectSessionReady);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -20,8 +21,13 @@ const UserMenu = () => {
   useClickOutside(ref, close, open);
 
   if (!user) {
+    // While the startup session check runs, keep the space but hide the link (no Login → avatar flash).
     return (
-      <Link to={ROUTES.login} className="flex h-10 items-center gap-2 rounded-md px-2 text-sm font-medium text-gray-700 hover:text-gray-900 sm:px-3">
+      <Link
+        to={ROUTES.login}
+        aria-hidden={!sessionReady}
+        className={`flex h-10 items-center gap-2 rounded-md px-2 text-sm font-medium text-gray-700 hover:text-gray-900 sm:px-3 ${sessionReady ? '' : 'invisible'}`}
+      >
         <FiUser size={18} />
         <span className="hidden sm:inline">Login</span>
       </Link>

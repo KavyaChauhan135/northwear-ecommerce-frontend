@@ -1,11 +1,11 @@
-import { useMemo } from 'react';
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { FiRefreshCw, FiShield, FiTruck } from 'react-icons/fi';
 import { ROUTES } from '@/constants';
-import { useCatalog } from '@/hooks/useCatalog';
+import { useCategories } from '@/hooks/useCategories';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
-import { useAppSelector } from '@/store/hooks';
-import { selectFeaturedProducts, selectLatestProducts } from '@/store/selectors';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { fetchFeaturedProducts, fetchLatestProducts } from '@/store/slices/productSlice';
 import { unsplash } from '@/utils/image';
 import ProductGrid from '@/components/product/ProductGrid';
 import CategoryCard from '@/components/product/CategoryCard';
@@ -20,14 +20,17 @@ const PERKS = [
 
 const Home = () => {
   useDocumentTitle();
-  const { products, categories, loading } = useCatalog();
-  const featured = useAppSelector(selectFeaturedProducts);
-  const latest = useAppSelector(selectLatestProducts);
+  const dispatch = useAppDispatch();
+  const { categories } = useCategories();
+  const featured = useAppSelector((s) => s.products.featured);
+  const latest = useAppSelector((s) => s.products.latest);
 
-  const counts = useMemo(
-    () => products.reduce<Record<string, number>>((acc, p) => ({ ...acc, [p.category]: (acc[p.category] ?? 0) + 1 }), {}),
-    [products],
-  );
+  useEffect(() => {
+    dispatch(fetchFeaturedProducts());
+    dispatch(fetchLatestProducts());
+  }, [dispatch]);
+
+  const isLoading = (c: { items: unknown[]; status: string }) => c.items.length === 0 && c.status !== 'failed';
 
   return (
     <>
@@ -86,7 +89,7 @@ const Home = () => {
         <SectionHeader title="Shop by category" subtitle="Find exactly what you are looking for" linkTo={ROUTES.shop} />
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {categories.map((category) => (
-            <CategoryCard key={category._id} category={category} productCount={counts[category._id] ?? 0} />
+            <CategoryCard key={category._id} category={category} productCount={category.productCount ?? 0} />
           ))}
         </div>
       </section>
@@ -94,7 +97,7 @@ const Home = () => {
       {/* Featured */}
       <section className="container-page pb-16">
         <SectionHeader title="Featured products" subtitle="Our most loved pieces" linkTo={ROUTES.shop} />
-        <ProductGrid products={featured} loading={loading} skeletonCount={4} />
+        <ProductGrid products={featured.items} loading={isLoading(featured)} skeletonCount={4} />
       </section>
 
       {/* Banner */}
@@ -113,7 +116,7 @@ const Home = () => {
       {/* Latest */}
       <section id="latest" className="container-page scroll-mt-20">
         <SectionHeader title="Latest arrivals" subtitle="Fresh additions to the collection" linkTo={`${ROUTES.shop}?sort=newest`} />
-        <ProductGrid products={latest} loading={loading} />
+        <ProductGrid products={latest.items} loading={isLoading(latest)} />
       </section>
     </>
   );

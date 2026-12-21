@@ -5,7 +5,7 @@ import { ROUTES } from '@/constants';
 import type { Product } from '@/types';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { selectIsAuthenticated, selectWishlistIds } from '@/store/selectors';
-import { addToWishlist, removeFromWishlist, toWishlistItem } from '@/store/slices/wishlistSlice';
+import { addToWishlist, fetchWishlist, removeFromWishlist } from '@/store/slices/wishlistSlice';
 
 /**
  * Wishlist toggle with toast feedback, shared by cards and the details page.
@@ -21,18 +21,24 @@ export const useWishlist = () => {
   const isInWishlist = useCallback((productId: string) => ids.has(productId), [ids]);
 
   const toggleWishlist = useCallback(
-    (product: Product) => {
+    async (product: Product) => {
       if (!isAuthenticated) {
         toast.info('Please log in to save items to your wishlist');
         navigate(ROUTES.login, { state: { from: location } });
         return;
       }
-      if (ids.has(product._id)) {
-        dispatch(removeFromWishlist(product._id));
-        toast.info(`${product.name} removed from wishlist`);
-      } else {
-        dispatch(addToWishlist(toWishlistItem(product)));
-        toast.success(`${product.name} added to wishlist`);
+      const removing = ids.has(product._id);
+      try {
+        if (removing) {
+          await dispatch(removeFromWishlist(product._id)).unwrap();
+          toast.info(`${product.name} removed from wishlist`);
+        } else {
+          await dispatch(addToWishlist(product)).unwrap();
+          toast.success(`${product.name} added to wishlist`);
+        }
+      } catch (message) {
+        toast.error(String(message));
+        dispatch(fetchWishlist()); // restore the real state after a failed optimistic update
       }
     },
     [dispatch, ids, isAuthenticated, navigate, location],

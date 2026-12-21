@@ -4,7 +4,7 @@ import { FiShoppingBag, FiTrash2 } from 'react-icons/fi';
 import { ROUTES } from '@/constants';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { selectCartCount, selectCartItems, selectCartTotals } from '@/store/selectors';
-import { clearCart, removeFromCart, updateQuantity } from '@/store/slices/cartSlice';
+import { emptyCart, removeFromCart, updateQuantity } from '@/store/slices/cartSlice';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { formatPrice } from '@/utils/format';
 import EmptyState from '@/components/common/EmptyState';
@@ -20,6 +20,17 @@ const Cart = () => {
   const items = useAppSelector(selectCartItems);
   const count = useAppSelector(selectCartCount);
   const totals = useAppSelector(selectCartTotals);
+  const syncing = useAppSelector((s) => s.cart.syncing);
+
+  /** Runs a cart thunk and shows a toast for the outcome. */
+  const runCartAction = async (action: () => Promise<unknown>, success?: string) => {
+    try {
+      await action();
+      if (success) toast.info(success);
+    } catch (message) {
+      toast.error(String(message));
+    }
+  };
 
   if (items.length === 0) {
     return (
@@ -39,10 +50,8 @@ const Cart = () => {
       <div className="mb-8 flex items-end justify-between">
         <h1 className="text-3xl font-semibold tracking-tight text-gray-900">Shopping cart</h1>
         <button
-          onClick={() => {
-            dispatch(clearCart());
-            toast.info('Cart cleared');
-          }}
+          onClick={() => runCartAction(() => dispatch(emptyCart()).unwrap(), 'Cart cleared')}
+          disabled={syncing}
           className="text-sm text-gray-500 hover:text-red-600"
         >
           Clear cart
@@ -75,13 +84,12 @@ const Cart = () => {
                     size="sm"
                     value={item.quantity}
                     max={item.stock}
-                    onChange={(quantity) => dispatch(updateQuantity({ id: item.id, quantity }))}
+                    onChange={(quantity) => runCartAction(() => dispatch(updateQuantity({ id: item.id, quantity })).unwrap())}
                   />
                   <button
-                    onClick={() => {
-                      dispatch(removeFromCart(item.id));
-                      toast.info(`${item.name} removed from cart`);
-                    }}
+                    onClick={() =>
+                      runCartAction(() => dispatch(removeFromCart(item.id)).unwrap(), `${item.name} removed from cart`)
+                    }
                     className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-red-600"
                   >
                     <FiTrash2 size={14} /> Remove

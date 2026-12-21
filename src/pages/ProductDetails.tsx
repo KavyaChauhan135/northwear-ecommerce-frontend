@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { FaHeart, FaRegHeart } from 'react-icons/fa';
@@ -7,9 +7,8 @@ import type { Product, ProductColor, Size } from '@/types';
 import { ROUTES } from '@/constants';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { selectCategoryMap } from '@/store/selectors';
-import { fetchProductById } from '@/store/slices/productSlice';
+import { fetchProductById, fetchRelatedProducts } from '@/store/slices/productSlice';
 import { addToCart } from '@/store/slices/cartSlice';
-import { useCatalog } from '@/hooks/useCatalog';
 import { useWishlist } from '@/hooks/useWishlist';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { PageLoader } from '@/components/common/Spinner';
@@ -26,17 +25,19 @@ const ProductDetails = () => {
   const { id = '' } = useParams();
   const dispatch = useAppDispatch();
   const { selected, detailStatus, error } = useAppSelector((s) => s.products);
-  const { products } = useCatalog();
+  const related = useAppSelector((s) => s.products.related.items);
 
   useEffect(() => {
     dispatch(fetchProductById(id));
   }, [dispatch, id]);
 
-  const product = selected?._id === id ? selected : null;
-  const related = useMemo(
-    () => (product ? products.filter((p) => p.category === product.category && p._id !== product._id).slice(0, 4) : []),
-    [products, product],
-  );
+  // The route param can be an _id or a slug.
+  const product = selected && (selected._id === id || selected.slug === id) ? selected : null;
+
+  useEffect(() => {
+    if (product) dispatch(fetchRelatedProducts(product));
+    // re-run only when a different product is shown
+  }, [dispatch, product?._id]);
 
   if (!product && detailStatus === 'failed') {
     return (
@@ -80,7 +81,9 @@ const ProductView = ({ product }: { product: Product }) => {
 
   const outOfStock = product.stock === 0;
 
-  const handleAddToCart = () => {
+  const adding = useAppSelector((s) => s.cart.syncing);
+
+  const handleAddToCart = async () => {
     if (!size) {
       setSizeError(true);
       toast.warn('Please select a size');
@@ -90,8 +93,12 @@ const ProductView = ({ product }: { product: Product }) => {
       toast.warn('Please select a colour');
       return;
     }
-    dispatch(addToCart({ product, size, color, quantity }));
-    toast.success(`${product.name} (${size}, ${color.name}) added to cart`);
+    try {
+      await dispatch(addToCart({ product, size, color, quantity })).unwrap();
+      toast.success(`${product.name} (${size}, ${color.name}) added to cart`);
+    } catch (message) {
+      toast.error(String(message));
+    }
   };
 
   return (
@@ -176,7 +183,14 @@ const ProductView = ({ product }: { product: Product }) => {
           </div>
 
           <div className="mt-8 flex gap-3">
-            <Button size="lg" fullWidth icon={<FiShoppingBag size={18} />} disabled={outOfStock} onClick={handleAddToCart}>
+            <Button
+              size="lg"
+              fullWidth
+              icon={<FiShoppingBag size={18} />}
+              disabled={outOfStock}
+              loading={adding}
+              onClick={handleAddToCart}
+            >
               {outOfStock ? 'Out of stock' : 'Add to cart'}
             </Button>
             <Button

@@ -2,7 +2,7 @@ export type FieldErrors<T> = Partial<Record<keyof T, string>>;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-export const isEmail = (value: string) => EMAIL_RE.test(value.trim());
+const isEmail = (value: string) => EMAIL_RE.test(value.trim());
 
 export const validateLogin = (values: { email: string; password: string }) => {
   const errors: FieldErrors<typeof values> = {};

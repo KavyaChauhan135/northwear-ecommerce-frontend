@@ -1,26 +1,29 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
 import { FiEdit2, FiPlus, FiStar, FiTrash2 } from 'react-icons/fi';
 import type { Product } from '@/types';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { selectCategoryMap } from '@/store/selectors';
-import { deleteProduct } from '@/store/slices/productSlice';
-import { useCatalog } from '@/hooks/useCatalog';
+import { selectCategoryMap, selectProductList } from '@/store/selectors';
+import { deleteProduct, fetchProducts } from '@/store/slices/productSlice';
+import { fetchCategories } from '@/store/slices/categorySlice';
+import { useCategories } from '@/hooks/useCategories';
+import { useDebounce } from '@/hooks/useDebounce';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
-import { filterProducts } from '@/utils/productFilters';
 import { formatPrice } from '@/utils/format';
 import { AdminPageHeader, IconButton, Panel, SearchInput, Table, TableEmpty } from '@/components/admin/AdminUI';
 import ProductFormModal from '@/components/admin/ProductFormModal';
 import Button from '@/components/common/Button';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ProductImage from '@/components/common/ProductImage';
+import Pagination from '@/components/common/Pagination';
 import { PageLoader } from '@/components/common/Spinner';
 
 const AdminProducts = () => {
   useDocumentTitle('Manage products');
   const dispatch = useAppDispatch();
-  const { products, categories, loading } = useCatalog();
+  const { categories } = useCategories();
   const categoryMap = useAppSelector(selectCategoryMap);
+  const { items: products, pagination, status, error } = useAppSelector(selectProductList);
 
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
@@ -28,8 +31,24 @@ const AdminProducts = () => {
   const [editing, setEditing] = useState<Product | null>(null);
   const [deleting, setDeleting] = useState<Product | null>(null);
   const [deletePending, setDeletePending] = useState(false);
+  const debouncedSearch = useDebounce(search);
+  // The page belongs to the current filters: a new search or category starts on page 1.
+  const filterKey = `${debouncedSearch}|${category}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (next: number) => setPageState({ key: filterKey, page: next });
 
-  const visible = useMemo(() => filterProducts(products, { search, category: category || undefined }), [products, search, category]);
+  const query = useMemo(
+    () => ({ search: debouncedSearch.trim() || undefined, category: category || undefined, page, limit: 20 }),
+    [debouncedSearch, category, page],
+  );
+  const load = useCallback(() => dispatch(fetchProducts(query)), [dispatch, query]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const loading = status === 'idle' || (status === 'loading' && products.length === 0);
+  const total = pagination?.total ?? 0;
 
   const openForm = (product: Product | null) => {
     setEditing(product);
@@ -43,6 +62,8 @@ const AdminProducts = () => {
       await dispatch(deleteProduct(deleting._id)).unwrap();
       toast.success(`"${deleting.name}" deleted`);
       setDeleting(null);
+      load();
+      dispatch(fetchCategories()); // refresh product counts
     } catch (message) {
       toast.error(String(message));
     } finally {
@@ -54,7 +75,7 @@ const AdminProducts = () => {
     <>
       <AdminPageHeader
         title="Products"
-        subtitle={`${products.length} products in the catalogue`}
+        subtitle={`${total} products ${debouncedSearch || category ? 'match your filters' : 'in the catalogue'}`}
         action={
           <Button icon={<FiPlus size={16} />} onClick={() => openForm(null)} disabled={categories.length === 0}>
             Add product
@@ -81,13 +102,17 @@ const AdminProducts = () => {
 
       {loading ? (
         <PageLoader />
+      ) : error && products.length === 0 ? (
+        <Panel>
+          <p className="px-5 py-12 text-center text-sm text-gray-500">{error}</p>
+        </Panel>
       ) : (
         <Panel>
           <Table head={['Product', 'Category', 'Price', 'Stock', 'Featured', '']}>
-            {visible.length === 0 ? (
+            {products.length === 0 ? (
               <TableEmpty colSpan={6} message="No products match your filters." />
             ) : (
-              visible.map((p) => (
+              products.map((p) => (
                 <tr key={p._id} className="hover:bg-gray-50">
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-3">
@@ -120,6 +145,7 @@ const AdminProducts = () => {
           </Table>
         </Panel>
       )}
+      <Pagination pagination={pagination} onPageChange={setPage} disabled={status === 'loading'} />
 
       <ProductFormModal open={formOpen} product={editing} onClose={() => setFormOpen(false)} />
       <ConfirmDialog

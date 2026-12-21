@@ -1,26 +1,28 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
-import type { RequestStatus, User } from '@/types';
+import type { PaginatedResponse, Pagination, RequestStatus, User, UserQuery, UserUpdate } from '@/types';
 import { userService } from '@/services';
-import type { UserUpdate } from '@/services/userService';
 import { toErrorMessage, type ThunkConfig } from '../thunkUtils';
 import { logoutUser, sessionExpired } from './authSlice';
 
 /** User management state for the admin dashboard. */
 interface UserState {
   items: User[];
+  pagination: Pagination | null;
   status: RequestStatus;
-  error: string | null;
 }
 
-const initialState: UserState = { items: [], status: 'idle', error: null };
+const initialState: UserState = { items: [], pagination: null, status: 'idle' };
 
-export const fetchUsers = createAsyncThunk<User[], void, ThunkConfig>('users/fetchAll', async (_, { rejectWithValue }) => {
-  try {
-    return (await userService.getAll()).data;
-  } catch (error) {
-    return rejectWithValue(toErrorMessage(error));
-  }
-});
+export const fetchUsers = createAsyncThunk<PaginatedResponse<User>, UserQuery | undefined, ThunkConfig>(
+  'users/fetchAll',
+  async (query = {}, { rejectWithValue }) => {
+    try {
+      return await userService.getAll(query);
+    } catch (error) {
+      return rejectWithValue(toErrorMessage(error));
+    }
+  },
+);
 
 export const updateUser = createAsyncThunk<User, { id: string; changes: UserUpdate }, ThunkConfig>(
   'users/update',
@@ -49,21 +51,21 @@ const userSlice = createSlice({
     builder
       .addCase(fetchUsers.pending, (state) => {
         state.status = 'loading';
-        state.error = null;
       })
       .addCase(fetchUsers.fulfilled, (state, action) => {
         state.status = 'succeeded';
-        state.items = action.payload;
+        state.items = action.payload.data;
+        state.pagination = action.payload.pagination;
       })
-      .addCase(fetchUsers.rejected, (state, action) => {
+      .addCase(fetchUsers.rejected, (state) => {
         state.status = 'failed';
-        state.error = action.payload ?? 'Failed to load users';
       })
       .addCase(updateUser.fulfilled, (state, action) => {
         state.items = state.items.map((u) => (u._id === action.payload._id ? action.payload : u));
       })
       .addCase(deleteUser.fulfilled, (state, action) => {
         state.items = state.items.filter((u) => u._id !== action.payload);
+        if (state.pagination) state.pagination.total -= 1;
       })
       .addCase(logoutUser.fulfilled, () => initialState)
       .addCase(sessionExpired, () => initialState);

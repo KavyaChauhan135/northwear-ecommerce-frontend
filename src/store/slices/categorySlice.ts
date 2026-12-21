@@ -6,10 +6,9 @@ import { toErrorMessage, type ThunkConfig } from '../thunkUtils';
 interface CategoryState {
   items: Category[];
   status: RequestStatus;
-  error: string | null;
 }
 
-const initialState: CategoryState = { items: [], status: 'idle', error: null };
+const initialState: CategoryState = { items: [], status: 'idle' };
 
 export const fetchCategories = createAsyncThunk<Category[], void, ThunkConfig>(
   'categories/fetchAll',
@@ -63,15 +62,13 @@ const categorySlice = createSlice({
     builder
       .addCase(fetchCategories.pending, (state) => {
         state.status = 'loading';
-        state.error = null;
       })
       .addCase(fetchCategories.fulfilled, (state, action) => {
         state.status = 'succeeded';
         state.items = action.payload;
       })
-      .addCase(fetchCategories.rejected, (state, action) => {
+      .addCase(fetchCategories.rejected, (state) => {
         state.status = 'failed';
-        state.error = action.payload ?? 'Failed to load categories';
       })
       .addCase(createCategory.fulfilled, (state, action) => {
         state.items.push(action.payload);

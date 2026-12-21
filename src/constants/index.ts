@@ -1,10 +1,8 @@
 export const APP_NAME = 'Northwear';
 
+/** localStorage keys. Only the guest cart is stored; auth tokens never are. */
 export const STORAGE_KEYS = {
-  auth: 'nw_auth',
   cart: 'nw_cart',
-  wishlist: 'nw_wishlist',
-  mockDb: 'nw_mock_db',
 } as const;
 
 export const FREE_SHIPPING_THRESHOLD = 1999;

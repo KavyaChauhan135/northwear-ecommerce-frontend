@@ -1,14 +1,17 @@
-import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import type { Product, WishlistItem } from '@/types';
-import { logoutUser } from './authSlice';
+import { wishlistService } from '@/services';
+import { toErrorMessage, type ThunkConfig } from '../thunkUtils';
+import { logoutUser, sessionExpired } from './authSlice';
 
-export interface WishlistState {
+/** Account wishlist stored on the server (/api/wishlist). Toggles are optimistic. */
+interface WishlistState {
   items: WishlistItem[];
 }
 
-export const initialWishlistState: WishlistState = { items: [] };
+const initialWishlistState: WishlistState = { items: [] };
 
-export const toWishlistItem = (product: Product): WishlistItem => ({
+const toWishlistItem = (product: Product): WishlistItem => ({
   productId: product._id,
   name: product.name,
   image: product.images[0] ?? '',
@@ -18,22 +21,72 @@ export const toWishlistItem = (product: Product): WishlistItem => ({
   addedAt: new Date().toISOString(),
 });
 
+export const fetchWishlist = createAsyncThunk<WishlistItem[], void, ThunkConfig>('wishlist/fetch', async (_, { rejectWithValue }) => {
+  try {
+    return (await wishlistService.get()).data;
+  } catch (error) {
+    return rejectWithValue(toErrorMessage(error));
+  }
+});
+
+export const addToWishlist = createAsyncThunk<WishlistItem[], Product, ThunkConfig>(
+  'wishlist/add',
+  async (product, { rejectWithValue }) => {
+    try {
+      return (await wishlistService.add(product._id)).data;
+    } catch (error) {
+      return rejectWithValue(toErrorMessage(error));
+    }
+  },
+);
+
+export const removeFromWishlist = createAsyncThunk<WishlistItem[], string, ThunkConfig>(
+  'wishlist/remove',
+  async (productId, { rejectWithValue }) => {
+    try {
+      return (await wishlistService.remove(productId)).data;
+    } catch (error) {
+      return rejectWithValue(toErrorMessage(error));
+    }
+  },
+);
+
+export const clearWishlist = createAsyncThunk<WishlistItem[], void, ThunkConfig>('wishlist/clear', async (_, { rejectWithValue }) => {
+  try {
+    return (await wishlistService.clear()).data;
+  } catch (error) {
+    return rejectWithValue(toErrorMessage(error));
+  }
+});
+
 const wishlistSlice = createSlice({
   name: 'wishlist',
   initialState: initialWishlistState,
-  reducers: {
-    addToWishlist: (state, action: PayloadAction<WishlistItem>) => {
-      if (!state.items.some((i) => i.productId === action.payload.productId)) state.items.unshift(action.payload);
-    },
-    removeFromWishlist: (state, action: PayloadAction<string>) => {
-      state.items = state.items.filter((i) => i.productId !== action.payload);
-    },
-    clearWishlist: () => initialWishlistState,
-  },
+  reducers: {},
   extraReducers: (builder) => {
-    builder.addCase(logoutUser.fulfilled, () => initialWishlistState);
+    builder
+      // optimistic updates — the server response then replaces the list
+      .addCase(addToWishlist.pending, (state, action) => {
+        const product = action.meta.arg;
+        if (!state.items.some((i) => i.productId === product._id)) state.items.unshift(toWishlistItem(product));
+      })
+      .addCase(addToWishlist.rejected, (state, action) => {
+        state.items = state.items.filter((i) => i.productId !== action.meta.arg._id);
+      })
+      .addCase(removeFromWishlist.pending, (state, action) => {
+        state.items = state.items.filter((i) => i.productId !== action.meta.arg);
+      })
+      .addCase(clearWishlist.pending, (state) => {
+        state.items = [];
+      });
+
+    for (const thunk of [fetchWishlist, addToWishlist, removeFromWishlist, clearWishlist]) {
+      builder.addCase(thunk.fulfilled, (state, action) => {
+        state.items = action.payload;
+      });
+    }
+    builder.addCase(logoutUser.fulfilled, () => initialWishlistState).addCase(sessionExpired, () => initialWishlistState);
   },
 });
 
-export const { addToWishlist, removeFromWishlist, clearWishlist } = wishlistSlice.actions;
 export default wishlistSlice.reducer;
